@@ -1,0 +1,36 @@
+[project]
+name = "pymecheye-example"
+version = "0.1.0"
+description = "Mech-Eye 3D 相机取图、有组织点云体素化、护栏裁剪、工作台平面拟合剔除与三维去噪示例"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "loguru==0.7.3",
+    "numpy==2.5.2",
+    "pillow==12.3.0",
+    "pymecheye==0.1.0",
+    "pyyaml==6.0.3",
+    "scipy==1.18.0",
+]
+
+[project.scripts]
+pymecheye-example = "pymecheye_example.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.1,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+]
+
+[[tool.uv.index]]
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
+
+[dependency-groups]
+dev = [
+    "black>=26.5.1",
+]

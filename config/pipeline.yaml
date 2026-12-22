@@ -1,0 +1,90 @@
+# Mech-Eye 3D 取图、裁剪、工作台平面拟合剔除与三维去噪主配置。
+# 参数数值提取自 ai_trim 的 capture.yaml / trim_pipeline_debug.yaml / trim_plan.yaml。
+# 相对路径以项目根目录解析，三维长度单位为 mm，图像裁剪距离单位为 px，配置角度单位为 deg。
+
+source:
+  # 数据来源：mecheye（在线相机实时取图）或 offline（读取标准帧目录）。
+  type: mecheye
+  # source.type 为 mecheye 时的 Mech-Eye 相机 IPv4 地址。
+  camera_ip: "192.168.36.103"
+  # 深度源二维图像曝光模式：timed 或 flash（与 ai_trim debug/produce 一致）。
+  depth_source_2d_exposure_mode: timed
+  # source.type 为 offline 时的标准帧目录（包含 image.png、points_mm.npy、metadata.json）。
+  capture_dir: null
+  # 在线采集时显式指定 capture_id；null 时按本地时间戳自动生成。
+  capture_id: null
+
+geometry:
+  # 相机到基座外参路径及条目名称，用于将点云变换至基座系拟合近水平工作台。
+  transforms_path: config/transforms.yaml
+  transform_name: T_robot_base_mecheye_camera
+  camera_frame_id: mecheye_camera
+  robot_base_frame_id: robot_base
+
+preprocessing:
+  # 一次全帧体素降采样边长，单位 mm；工作台拟合、去噪、干净点云和掩码均复用该体素云。
+  voxel_size_mm: 0.5
+  # 确定性基种子；运行时结合输入帧指纹派生工作台 RANSAC 种子，保证同帧重复运行一致。
+  random_seed: 0
+  # 黑底图掩码模式：
+  # - pre_denoising：与 ai_trim PointDINO 输入一致（去除护栏、工作台和相机近场，避免三维去噪在二维图挖洞）。
+  # - post_denoising：同步将三维去噪剔除的浮空鬼影与孤立微尘对应像素置黑。
+  black_bg_mask_mode: pre_denoising
+
+  # 左右护栏裁剪线：每个距离表示该线段端点距对应图像边界的像素数；
+  # 上下端之间按行线性插值，保留两条线之间的中间区域。0 表示不从该侧裁剪。
+  guardrail_crop:
+    left_top_remove_distance_px: 0
+    left_bottom_remove_distance_px: 150
+    right_top_remove_distance_px: 280
+    right_bottom_remove_distance_px: 180
+
+  # 工作台平面 RANSAC/EIGH 拟合与平面剔除、相机近场过滤参数。
+  support_plane:
+    # 按基座 Z 取最低候选点的分位数。
+    bottom_quantile: 0.35
+    # 工作台平面内点距离阈值，单位 mm。
+    distance_threshold_mm: 3.0
+    # 0.5 mm 平面拟合点云要求的最少内点数。
+    minimum_inlier_count: 100
+    # 工作台法向与基座 +Z 的最大允许夹角，单位 deg。
+    max_tilt_deg: 11.46
+    # 剔除工作台平面及以下点后，保留工件点的最小离台高度，单位 mm。
+    object_minimum_height_above_plane_mm: 10.0
+    # 过滤相机 +Z 方向 0~minimum_camera_z_mm 的近场杂点，单位 mm。
+    minimum_camera_z_mm: 1000.0
+
+  # 泛化三维点云浮空噪点与孤立微尘滤波：基于 5 mm 26-邻域三维连通分量与
+  # 「主体大块 + 工作台」纯净二维邻域悬空净距，剔除结构光相移鬼影带与孤立微尘。
+  point_cloud_denoising:
+    # floating_cluster_filter 启用泛化浮空鬼影与孤立微尘剔除；none 跳过点云去噪。
+    mode: floating_cluster_filter
+    # 三维连通分量聚类体素边长，单位 mm。
+    voxel_size_mm: 5.0
+    # 判定为宏观主体大块的最少粗体素数；大于等于该值（含遮挡高台）始终保留。
+    body_min_voxel_count: 60
+    # 触及图像四边的视野截断实体保护最少一次体素点数，避免误删图边真实高块。
+    border_body_min_point_count: 500
+    # 浮空鬼影到最近主体大块的最小三维欧氏脱离距离，单位 mm。
+    floating_min_body_distance_mm: 40.0
+    # 浮空鬼影最低点相对周围纯净主体/台面最高点的最小垂直悬空净距，单位 mm。
+    floating_min_elevation_gap_mm: 35.0
+    # 计算二维纯净参考面的形态学膨胀环半径，单位 px（14 px 约对应 5.5 mm）。
+    surround_ring_radius_px: 14
+    # 孤立微尘最大一次体素点数（严格小于该值）及最小脱离距离，单位 mm。
+    isolated_dust_max_point_count: 20
+    isolated_dust_min_body_distance_mm: 30.0
+
+output:
+  # 处理产物输出根目录；每帧写入 <processed_root>/<capture_id>/。
+  processed_root: Output/processed
+  # 原始标准帧输出根目录（仅在线拍照且 save_raw_frame 为 true 时写入 <raw_root>/<capture_id>/）。
+  raw_root: Output/raw
+  # 是否将干净点云（PLY + NPZ）、黑底图（PNG）与摘要（JSON）保存到本地。
+  save_local: true
+  # 在线拍照时是否同时保存可离线复现的标准帧（image.png、points_mm.npy、metadata.json）。
+  save_raw_frame: true
+  # 是否保存干净点云的二进制 PLY 文件（clean_cloud.ply）。
+  save_ply: true
+  # 是否保存干净点云与掩码的 NumPy NPZ 文件（clean_cloud.npz）。
+  save_npz: true

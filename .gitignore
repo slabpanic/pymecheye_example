@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.so
+*.dll
+*.dylib
+*.pyd
+*.lib
+*.exp
+*.obj
+*.pdb
+Output/
+Log/
+.mypy_cache/
+.ruff_cache/
