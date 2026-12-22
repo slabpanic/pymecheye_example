@@ -6,7 +6,7 @@ source:
   # 数据来源：mecheye（在线相机实时取图）或 offline（读取标准帧目录）。
   type: mecheye
   # source.type 为 mecheye 时的 Mech-Eye 相机 IPv4 地址。
-  camera_ip: "192.168.36.103"
+  camera_ip: "192.168.0.124"
   # 深度源二维图像曝光模式：timed 或 flash（与 ai_trim debug/produce 一致）。
   depth_source_2d_exposure_mode: timed
   # source.type 为 offline 时的标准帧目录（包含 image.png、points_mm.npy、metadata.json）。
